@@ -434,7 +434,7 @@
 
   async function bootstrap() {
     setupAdminModal();
-    const manifestPromise = fetch("enc/manifest.json?v36").then(r => r.json()).then(m => { manifestData = m; return m; });
+    const manifestPromise = fetch("enc/manifest.json?v37").then(r => r.json()).then(m => { manifestData = m; return m; });
 
     const form = document.getElementById("vaultUnlockForm");
     const input = document.getElementById("vaultPassInput");

@@ -1440,9 +1440,135 @@ body[data-theme="night"] .mm-footer-banner {
   }
 }
 
+.poster-preview-modal {
+  max-width: 880px !important;
+  width: 95vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.poster-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.poster-sheet {
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.poster-header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #065f46, #0f766e);
+  color: #fff;
+  margin-bottom: 14px;
+}
+
+.poster-header img {
+  width: 112px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+}
+
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.poster-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  break-inside: avoid;
+}
+
+.poster-item-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.poster-item-q {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.poster-item-a {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #047857;
+}
+
+.poster-footer {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #92400e;
+  background: #fef3c7;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .poster-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media print {
-  .top-nav, .reader-header, .player-dock, .no-print, .modal-backdrop, .subtabs, .hero-card {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .top-nav, .reader-header, .player-dock, .no-print, .modal-backdrop, .subtabs, .hero-card, .bookshelf-bar {
     display: none !important;
+  }
+  body.printing-poster #catalogView,
+  body.printing-poster #readerView {
+    display: none !important;
+  }
+  body.printing-poster #posterPreviewBackdrop {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    background: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body.printing-poster .poster-preview-modal {
+    max-width: 100% !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  body.printing-poster .poster-sheet {
+    border: none !important;
+    padding: 0 !important;
   }
   .reader-shell {
     padding-bottom: 0;
@@ -1451,7 +1577,7 @@ body[data-theme="night"] .mm-footer-banner {
     background: #fff;
     color: #000;
   }
-  .story-paper, .quiz-card, .vocab-card, .mm-card {
+  .story-paper, .quiz-card, .vocab-card, .mm-card, .poster-item {
     border: 1px solid #d1d5db;
     box-shadow: none;
     break-inside: avoid;
