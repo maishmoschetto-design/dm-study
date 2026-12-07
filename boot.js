@@ -3,13 +3,18 @@
   const KEY_STORAGE = "dm_vault_rawkey_v32";
   const SHARECODE_STORAGE = "dm_sharecode_v1";
   const DEVICE_ID_STORAGE = "dm_device_id_v1";
+  const CACHE_NAME = "dm-vault-enc-v38";
   const SUPABASE_URL = "https://munxwycrvaixnirmvysb.supabase.co";
   const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im11bnh3eWNydmFpeG5pcm12eXNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MTc3MjEsImV4cCI6MjExMjE5MzcyMX0.t-zWl85yk92AMohrAYOhJsE30JJJ2r4obqRN0kUK4Gc";
 
   const CACHE_BINS = {};
   const ASSET_URLS = {};
   const INFLIGHT = {};
+  const LOADED_BOOKS = { 1: true };
+  const BOOK_INFLIGHT = {};
   let manifestData = null;
+  let wordsManifestData = null;
+  let wordsManifestPromise = null;
   let activeKey = null;
   let adminSecretCache = "";
 
@@ -106,13 +111,31 @@
     );
   }
 
-  async function fetchWithRetry(url, retries) {
+  async function fetchCachedBytes(url, retries) {
+    try {
+      if ("caches" in window) {
+        const cache = await caches.open(CACHE_NAME);
+        const hit = await cache.match(url);
+        if (hit && hit.ok) {
+          return await hit.arrayBuffer();
+        }
+      }
+    } catch {}
+
     let lastErr;
     for (let i = 0; i <= retries; i++) {
       try {
         const resp = await fetch(url);
         if (!resp.ok) throw new Error("HTTP " + resp.status);
-        return await resp.arrayBuffer();
+        const clone = resp.clone();
+        const buf = await resp.arrayBuffer();
+        try {
+          if ("caches" in window) {
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(url, clone).catch(() => {});
+          }
+        } catch {}
+        return buf;
       } catch (err) {
         lastErr = err;
         if (i < retries) await new Promise(r => setTimeout(r, 450 * (i + 1)));
@@ -122,7 +145,7 @@
   }
 
   async function decryptBinary(url, key) {
-    const raw = await fetchWithRetry(url, 3);
+    const raw = await fetchCachedBytes(url, 3);
     const buf = new Uint8Array(raw);
     const iv = buf.slice(0, 12);
     const ct = buf.slice(12);
@@ -162,16 +185,76 @@
     }
   }
 
+  function ensureWordsManifest() {
+    if (wordsManifestData) return Promise.resolve(wordsManifestData);
+    if (wordsManifestPromise) return wordsManifestPromise;
+    const url = (manifestData && manifestData.wordsManifest) || "enc/manifest_words.json?v38";
+    wordsManifestPromise = fetchCachedBytes(url, 2)
+      .then(buf => {
+        wordsManifestData = JSON.parse(new TextDecoder("utf-8").decode(buf));
+        return wordsManifestData;
+      })
+      .catch(err => {
+        wordsManifestPromise = null;
+        throw err;
+      });
+    return wordsManifestPromise;
+  }
+
+  async function resolveAssetMeta(relPath) {
+    if (manifestData && manifestData.assets && manifestData.assets[relPath]) {
+      return manifestData.assets[relPath];
+    }
+    if (relPath === "assets/hd/mindmap_hero.jpg") {
+      return { file: "enc/hero/b1.enc?v38", mime: "image/jpeg", dataUrl: true };
+    }
+    let m = relPath.match(/^assets\/hd\/b(\d+)_hero\.jpg$/);
+    if (m) {
+      return { file: `enc/hero/b${m[1]}.enc?v38`, mime: "image/jpeg", dataUrl: true };
+    }
+    if (/^assets\/hd\/ch\d+\.jpg$/.test(relPath)) {
+      return { pack: "enc/hd_b1.enc?v32", mime: "image/jpeg" };
+    }
+    m = relPath.match(/^assets\/hd\/b(\d+)_ch\d+\.jpg$/);
+    if (m) {
+      return { pack: `enc/hd_b${m[1]}.enc?v32`, mime: "image/jpeg" };
+    }
+    if (/^audio\/mindmap\/[^/]+\.mp3$/.test(relPath)) {
+      return { pack: "enc/mm_b1.enc?v32", mime: "audio/mpeg" };
+    }
+    m = relPath.match(/^audio\/b(\d+)_mindmap\/[^/]+\.mp3$/);
+    if (m) {
+      return { pack: `enc/mm_b${m[1]}.enc?v32`, mime: "audio/mpeg" };
+    }
+    m = relPath.match(/^audio\/words\/([^/]+\.mp3)$/);
+    if (m) {
+      const wm = await ensureWordsManifest();
+      const packIdx = wm && wm[m[1]];
+      if (packIdx !== undefined) {
+        return { pack: `enc/words_${packIdx}.enc?v32`, mime: "audio/mpeg" };
+      }
+      return null;
+    }
+    m = relPath.match(/^audio\/([^/]+\.mp3)$/);
+    if (m) {
+      return { file: `enc/ch/${m[1]}.enc?v32`, mime: "audio/mpeg" };
+    }
+    return null;
+  }
+
   async function ensureAsset(relPath) {
     if (ASSET_URLS[relPath]) return ASSET_URLS[relPath];
     if (INFLIGHT[relPath]) return INFLIGHT[relPath];
-    const meta = manifestData && manifestData.assets && manifestData.assets[relPath];
-    if (!meta || !activeKey) return "";
+    if (!activeKey) return "";
 
     const task = (async () => {
+      const meta = await resolveAssetMeta(relPath);
+      if (!meta) return "";
       if (meta.file) {
         const plain = await decryptBinary(meta.file, activeKey);
-        const url = URL.createObjectURL(new Blob([plain], { type: meta.mime }));
+        const url = meta.dataUrl
+          ? ("data:" + meta.mime + ";base64," + bytesToB64(new Uint8Array(plain)))
+          : URL.createObjectURL(new Blob([plain], { type: meta.mime }));
         ASSET_URLS[relPath] = url;
         return url;
       }
@@ -199,22 +282,35 @@
     }
   }
 
+  async function ensureBookLoaded(bookId) {
+    const bid = Number(bookId);
+    if (!bid || bid <= 1 || LOADED_BOOKS[bid]) return;
+    if (BOOK_INFLIGHT[bid]) return BOOK_INFLIGHT[bid];
+    if (!activeKey) return;
+
+    BOOK_INFLIGHT[bid] = (async () => {
+      const encBuf = await decryptBinary(`enc/js/b${bid}.enc?v38`, activeKey);
+      const gzBuf = await gunzipBuffer(encBuf);
+      const code = new TextDecoder("utf-8").decode(gzBuf);
+      (0, eval)(code);
+      LOADED_BOOKS[bid] = true;
+    })().finally(() => {
+      delete BOOK_INFLIGHT[bid];
+    });
+    return BOOK_INFLIGHT[bid];
+  }
+
   async function launchWithKey(key, authMeta) {
     activeKey = key;
     const man = manifestData;
-    const [plainBuf, heroesBuf] = await Promise.all([
-      decryptBinary(man.appBundle || "enc/app_bundle.enc?v32", key),
-      decryptBinary(man.heroesPack || "enc/heroes.enc?v32", key)
-    ]);
+    const plainBuf = await decryptBinary(man.coreBundle || "enc/core_bundle.enc?v38", key);
     const bundleBytes = man.compressed === "gzip" ? await gunzipBuffer(plainBuf) : plainBuf;
-    unpackArchive(heroesBuf, "image/jpeg", true);
-    CACHE_BINS[man.heroesPack || "enc/heroes.enc?v32"] = Promise.resolve();
-
     const payload = JSON.parse(new TextDecoder("utf-8").decode(bundleBytes));
 
     window.__DM_IS_ENCRYPTED_STATIC = true;
     window.__DM_GET_CACHED_URL = (rel) => ASSET_URLS[rel] || "";
     window.__DM_ENSURE_ASSET = ensureAsset;
+    window.__DM_ENSURE_BOOK = ensureBookLoaded;
     window.__DM_LOCK_VAULT = () => {
       try {
         localStorage.removeItem(KEY_STORAGE);
@@ -233,14 +329,23 @@
 
     root.querySelectorAll("img[data-enc-src]").forEach(img => {
       const rel = img.getAttribute("data-enc-src");
-      if (rel && ASSET_URLS[rel]) img.src = ASSET_URLS[rel];
+      if (!rel) return;
+      if (ASSET_URLS[rel]) {
+        img.src = ASSET_URLS[rel];
+      } else {
+        ensureAsset(rel).then(url => {
+          if (url && img.getAttribute("data-enc-src") === rel) img.src = url;
+        }).catch(() => {});
+      }
     });
 
     for (const sc of payload.scripts) {
       (0, eval)(sc.code);
     }
 
-    // Post-mount enhancements: Admin button for family mode OR device quota pill for sharecode mode
+    // Pre-warm word manifest quietly in background after initial paint
+    ensureWordsManifest().catch(() => {});
+
     const navActions = document.querySelector(".nav-actions");
     if (navActions) {
       if (authMeta && authMeta.mode === "family") {
@@ -434,7 +539,11 @@
 
   async function bootstrap() {
     setupAdminModal();
-    const manifestPromise = fetch("enc/manifest.json?v37").then(r => r.json()).then(m => { manifestData = m; return m; });
+    const manifestPromise = fetchCachedBytes("enc/manifest_core.json?v38", 2)
+      .then(buf => {
+        manifestData = JSON.parse(new TextDecoder("utf-8").decode(buf));
+        return manifestData;
+      });
 
     const form = document.getElementById("vaultUnlockForm");
     const input = document.getElementById("vaultPassInput");
@@ -448,10 +557,9 @@
       if (!pw) return;
       errEl.classList.add("hidden");
       btn.disabled = true;
-      btn.textContent = "⏳ 正在校验并解密全 32 册绘本...";
+      btn.textContent = "⏳ 正在秒速解密书架核心...";
       try {
         const man = manifestData || await manifestPromise;
-        // 1. Try local family password derivation first
         let familyOk = false;
         try {
           const key = await deriveAesKeyFromPassword(pw, b64ToBytes(man.salt), man.iter);
@@ -462,7 +570,6 @@
             const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key));
             try { localStorage.setItem(KEY_STORAGE, bytesToB64(raw)); } catch {}
           }
-          // Re-inject admin button since adminSecretCache was just set
           const navActions = document.querySelector(".nav-actions");
           if (navActions && !document.getElementById("openAdminModalBtn")) {
             const admBtn = document.createElement("button");
@@ -477,8 +584,7 @@
         }
         if (familyOk) return;
 
-        // 2. Otherwise verify as 3-device Sharecode via Supabase RPC
-        btn.textContent = "⏳ 正在验证激活码并绑定设备 (限3台)...";
+        btn.textContent = "⏳ 正在验证激活码并绑定设备...";
         await tryActivateSharecode(pw, rememberChk.checked);
       } catch (err) {
         errEl.textContent = err && err.message && /[\u4e00-\u9fa5]/.test(err.message)
@@ -493,13 +599,12 @@
 
     await manifestPromise;
 
-    // Auto-activate ?sharecode=XXXX or ?code=XXXX link if present
     const params = new URLSearchParams(window.location.search);
     const urlShare = (params.get("sharecode") || params.get("code") || "").trim();
     if (urlShare) {
       input.value = urlShare;
       btn.disabled = true;
-      btn.textContent = "⏳ 正在检验分享激活码与设备上限...";
+      btn.textContent = "⏳ 正在检验分享激活码并秒开...";
       try {
         await tryActivateSharecode(urlShare, rememberChk.checked);
         return;
@@ -513,7 +618,6 @@
       }
     }
 
-    // Returning family device (cached raw key)
     try {
       const saved = localStorage.getItem(KEY_STORAGE) || localStorage.getItem("dm_vault_rawkey_v1");
       if (saved) {
@@ -527,7 +631,6 @@
       try { localStorage.removeItem(KEY_STORAGE); } catch {}
     }
 
-    // Returning friend device (re-verify saved sharecode online so revocations take effect!)
     try {
       const savedShare = localStorage.getItem(SHARECODE_STORAGE);
       if (savedShare) {
