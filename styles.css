@@ -916,18 +916,38 @@ body[data-theme="night"] .meta-chip.stone {
   margin-top: 2px;
 }
 
-/* Clean text mode when Ruby annotations are OFF */
+/* Clean text mode when Ruby annotations are OFF or English-Only mode is ON */
 body.hide-ruby .word-ipa,
-body.hide-ruby .word-zh {
+body.hide-ruby .word-zh,
+body.english-only .word-ipa,
+body.english-only .word-zh,
+body.english-only .sentence-zh-line,
+body.english-only #storyHeadingZh,
+body.english-only #storySummaryBox {
   display: none;
 }
 
-body.hide-ruby .word-token {
+body.hide-ruby .word-token,
+body.english-only .word-token {
   margin: 1px 1px;
 }
 
-body.hide-ruby .word-token.annotated .word-surface {
+body.hide-ruby .word-token.annotated .word-surface,
+body.english-only .word-token.annotated .word-surface {
   border-bottom-color: transparent;
+}
+
+body.english-only .word-token .word-surface {
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  padding: 0 2px;
+}
+
+#toggleEnglishOnlyBtn.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
 }
 
 .punct-token {
