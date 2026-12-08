@@ -3,7 +3,7 @@
   const KEY_STORAGE = "dm_vault_rawkey_v32";
   const SHARECODE_STORAGE = "dm_sharecode_v1";
   const DEVICE_ID_STORAGE = "dm_device_id_v1";
-  const CACHE_NAME = "dm-vault-enc-v38";
+  const CACHE_NAME = "dm-vault-enc-v39";
   const SUPABASE_URL = "https://munxwycrvaixnirmvysb.supabase.co";
   const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im11bnh3eWNydmFpeG5pcm12eXNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MTc3MjEsImV4cCI6MjExMjE5MzcyMX0.t-zWl85yk92AMohrAYOhJsE30JJJ2r4obqRN0kUK4Gc";
 
@@ -237,7 +237,7 @@
     }
     m = relPath.match(/^audio\/([^/]+\.mp3)$/);
     if (m) {
-      return { file: `enc/ch/${m[1]}.enc?v32`, mime: "audio/mpeg" };
+      return { file: `enc/ch/${m[1]}.enc?v39`, mime: "audio/mpeg" };
     }
     return null;
   }
@@ -289,7 +289,7 @@
     if (!activeKey) return;
 
     BOOK_INFLIGHT[bid] = (async () => {
-      const encBuf = await decryptBinary(`enc/js/b${bid}.enc?v38`, activeKey);
+      const encBuf = await decryptBinary(`enc/js/b${bid}.enc?v39`, activeKey);
       const gzBuf = await gunzipBuffer(encBuf);
       const code = new TextDecoder("utf-8").decode(gzBuf);
       (0, eval)(code);
@@ -303,7 +303,7 @@
   async function launchWithKey(key, authMeta) {
     activeKey = key;
     const man = manifestData;
-    const plainBuf = await decryptBinary(man.coreBundle || "enc/core_bundle.enc?v38", key);
+    const plainBuf = await decryptBinary(man.coreBundle || "enc/core_bundle.enc?v39", key);
     const bundleBytes = man.compressed === "gzip" ? await gunzipBuffer(plainBuf) : plainBuf;
     const payload = JSON.parse(new TextDecoder("utf-8").decode(bundleBytes));
 
@@ -539,7 +539,7 @@
 
   async function bootstrap() {
     setupAdminModal();
-    const manifestPromise = fetchCachedBytes("enc/manifest_core.json?v38", 2)
+    const manifestPromise = fetchCachedBytes("enc/manifest_core.json?v39", 2)
       .then(buf => {
         manifestData = JSON.parse(new TextDecoder("utf-8").decode(buf));
         return manifestData;
